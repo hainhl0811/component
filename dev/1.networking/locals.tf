@@ -20,5 +20,8 @@ locals {
 
   # Private subnets - /27 each (32 IPs)
   private_subnet_cidrs = ["10.246.136.64/27", "10.246.136.96/27"]
+
+  # Private Ops subnets - /27 each (32 IPs)
+  private_ops_cidrs = ["10.246.136.128/27", "10.246.136.160/27"]
 }
 

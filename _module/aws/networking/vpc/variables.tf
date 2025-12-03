@@ -36,6 +36,12 @@ variable "secondary_private_subnet_cidrs" {
   default     = []
 }
 
+variable "private_ops_cidrs" {
+  description = "List of CIDR blocks for private ops subnets (one per AZ, /27)"
+  type        = list(string)
+  default     = []
+}
+
 variable "tags" {
   description = "A map of tags to assign to the resource"
   type        = map(string)

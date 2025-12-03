@@ -213,3 +213,42 @@ resource "aws_route_table_association" "secondary_private" {
   subnet_id      = aws_subnet.secondary_private[count.index].id
   route_table_id = aws_route_table.secondary_private[0].id
 }
+
+# Private Ops Subnets
+resource "aws_subnet" "private_ops" {
+  count = length(var.private_ops_cidrs)
+
+  vpc_id            = aws_vpc.this.id
+  cidr_block        = var.private_ops_cidrs[count.index]
+  availability_zone = local.availability_zones[count.index]
+
+  tags = merge(
+    var.tags,
+    {
+      Name = "${var.name}-private-ops-${local.availability_zones[count.index]}"
+      Type = "private-ops"
+    }
+  )
+}
+
+# Private Ops Route Tables (one per AZ)
+resource "aws_route_table" "private_ops" {
+  count = length(var.private_ops_cidrs)
+
+  vpc_id = aws_vpc.this.id
+
+  tags = merge(
+    var.tags,
+    {
+      Name = "${var.name}-private-ops-rt-${local.availability_zones[count.index]}"
+    }
+  )
+}
+
+# Private Ops Route Table Associations
+resource "aws_route_table_association" "private_ops" {
+  count = length(aws_subnet.private_ops)
+
+  subnet_id      = aws_subnet.private_ops[count.index].id
+  route_table_id = aws_route_table.private_ops[count.index].id
+}

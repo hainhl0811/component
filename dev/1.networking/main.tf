@@ -10,6 +10,9 @@ module "vpc" {
   secondary_cidr_block          = local.secondary_cidr_block
   secondary_private_subnet_cidrs = local.secondary_private_subnet_cidrs
 
+  # Private Ops subnets
+  private_ops_cidrs = local.private_ops_cidrs
+
   # NAT Gateways
   create_nat_gateways = true
 

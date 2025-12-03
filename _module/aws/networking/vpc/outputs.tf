@@ -52,3 +52,13 @@ output "secondary_private_route_table_id" {
   description = "ID of the secondary private route table"
   value       = length(aws_route_table.secondary_private) > 0 ? aws_route_table.secondary_private[0].id : null
 }
+
+output "private_ops_subnet_ids" {
+  description = "List of IDs of private ops subnets"
+  value       = aws_subnet.private_ops[*].id
+}
+
+output "private_ops_route_table_ids" {
+  description = "List of IDs of private ops route tables"
+  value       = aws_route_table.private_ops[*].id
+}
