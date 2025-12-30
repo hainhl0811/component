@@ -1,0 +1,9 @@
+# Ansible requirements for aws_ssm connection plugin
+ansible>=7.0.0
+ansible-core>=2.14.0
+boto3>=1.26.0
+botocore>=1.29.0
+
+# Install amazon.aws collection for aws_ssm connection plugin
+# Run: ansible-galaxy collection install amazon.aws
+

@@ -1,0 +1,14 @@
+---
+# Main tasks file for pritunl-vpn role
+- name: Include MongoDB tasks
+  ansible.builtin.include_tasks: mongodb.yml
+
+- name: Include Pritunl tasks
+  ansible.builtin.include_tasks: pritunl.yml
+
+- name: Include services tasks
+  ansible.builtin.include_tasks: services.yml
+
+- name: Include display info tasks
+  ansible.builtin.include_tasks: display_info.yml
+

@@ -62,3 +62,13 @@ output "private_ops_route_table_ids" {
   description = "List of IDs of private ops route tables"
   value       = aws_route_table.private_ops[*].id
 }
+
+output "public_ops_subnet_ids" {
+  description = "List of IDs of public ops subnets"
+  value       = aws_subnet.public_ops[*].id
+}
+
+output "public_ops_route_table_id" {
+  description = "ID of the public ops route table"
+  value       = length(aws_subnet.public_ops) > 0 ? aws_route_table.public_ops.id : null
+}

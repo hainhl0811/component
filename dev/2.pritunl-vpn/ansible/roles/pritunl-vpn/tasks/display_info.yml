@@ -1,0 +1,31 @@
+---
+# Display setup information tasks
+- name: Get Pritunl setup key
+  ansible.builtin.command: pritunl setup-key
+  register: pritunl_setup_key
+  changed_when: false
+
+- name: Display Pritunl setup key
+  ansible.builtin.debug:
+    msg: "Pritunl Setup Key: {{ pritunl_setup_key.stdout }}"
+    verbosity: 1
+
+- name: Get Pritunl default password
+  ansible.builtin.command: pritunl default-password
+  register: pritunl_default_password
+  changed_when: false
+
+- name: Display Pritunl default password
+  ansible.builtin.debug:
+    msg: "Pritunl Default Password: {{ pritunl_default_password.stdout }}"
+    verbosity: 1
+
+- name: Display access information
+  ansible.builtin.debug:
+    msg:
+      - "Pritunl VPN Server installed successfully!"
+      - "Access the web interface at: https://{{ ansible_default_ipv4.address }}:443"
+      - "Setup Key: {{ pritunl_setup_key.stdout }}"
+      - "Default Password: {{ pritunl_default_password.stdout }}"
+      - "Please change the default password after first login"
+

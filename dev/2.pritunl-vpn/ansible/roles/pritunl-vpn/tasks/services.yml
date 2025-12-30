@@ -1,0 +1,24 @@
+---
+# Service management tasks
+- name: Enable and start MongoDB service
+  ansible.builtin.systemd:
+    name: mongod
+    enabled: yes
+    state: started
+
+- name: Enable and start Pritunl service
+  ansible.builtin.systemd:
+    name: pritunl
+    enabled: yes
+    state: started
+
+- name: Configure firewall for Pritunl (if firewalld is installed)
+  ansible.posix.firewalld:
+    port: "{{ item.port }}/{{ item.protocol }}"
+    permanent: yes
+    state: enabled
+    immediate: yes
+  loop: "{{ firewall_ports }}"
+  when: ansible_os_family == "RedHat"
+  ignore_errors: yes
+

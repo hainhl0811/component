@@ -1,0 +1,9 @@
+---
+# Default variables for pritunl-vpn role
+mongodb_version: "8.0"
+
+firewall_ports:
+  - { port: "1194", protocol: "udp" }  # OpenVPN
+  - { port: "443", protocol: "tcp" }    # Pritunl web interface HTTPS
+  - { port: "80", protocol: "tcp" }      # HTTP redirect
+

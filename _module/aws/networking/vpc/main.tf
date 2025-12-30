@@ -252,3 +252,46 @@ resource "aws_route_table_association" "private_ops" {
   subnet_id      = aws_subnet.private_ops[count.index].id
   route_table_id = aws_route_table.private_ops[count.index].id
 }
+
+# Public Ops Subnets
+resource "aws_subnet" "public_ops" {
+  count = length(var.public_ops_cidrs)
+
+  vpc_id                  = aws_vpc.this.id
+  cidr_block              = var.public_ops_cidrs[count.index]
+  availability_zone       = local.availability_zones[count.index]
+  map_public_ip_on_launch = true
+
+  tags = merge(
+    var.tags,
+    {
+      Name = "${var.name}-public-ops-${local.availability_zones[count.index]}"
+      Type = "public-ops"
+    }
+  )
+}
+
+# Public Ops Route Table
+resource "aws_route_table" "public_ops" {
+  vpc_id = aws_vpc.this.id
+
+  route {
+    cidr_block = "0.0.0.0/0"
+    gateway_id = aws_internet_gateway.this.id
+  }
+
+  tags = merge(
+    var.tags,
+    {
+      Name = "${var.name}-public-ops-rt"
+    }
+  )
+}
+
+# Public Ops Route Table Associations
+resource "aws_route_table_association" "public_ops" {
+  count = length(aws_subnet.public_ops)
+
+  subnet_id      = aws_subnet.public_ops[count.index].id
+  route_table_id = aws_route_table.public_ops.id
+}

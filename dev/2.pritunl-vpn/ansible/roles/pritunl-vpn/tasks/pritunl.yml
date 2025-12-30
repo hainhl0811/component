@@ -1,0 +1,28 @@
+---
+# Pritunl repository and installation tasks
+- name: Add Pritunl repository
+  ansible.builtin.copy:
+    dest: /etc/yum.repos.d/pritunl.repo
+    content: |
+      [pritunl]
+      name=Pritunl Repository
+      baseurl=https://repo.pritunl.com/stable/yum/amazonlinux/2023/
+      gpgcheck=1
+      enabled=1
+      gpgkey=https://raw.githubusercontent.com/pritunl/pgp/master/pritunl_repo_pub.asc
+    mode: '0644'
+
+- name: Update system packages
+  ansible.builtin.dnf:
+    name: "*"
+    state: latest
+    update_cache: yes
+
+- name: Install Pritunl and dependencies
+  ansible.builtin.dnf:
+    name:
+      - pritunl
+      - pritunl-openvpn
+      - wireguard-tools
+    state: present
+

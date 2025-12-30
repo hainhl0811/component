@@ -13,6 +13,9 @@ module "vpc" {
   # Private Ops subnets
   private_ops_cidrs = local.private_ops_cidrs
 
+  # Public Ops subnets
+  public_ops_cidrs = local.public_ops_cidrs
+
   # NAT Gateways
   create_nat_gateways = true
 

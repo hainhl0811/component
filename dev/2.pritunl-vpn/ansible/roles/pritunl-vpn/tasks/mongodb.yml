@@ -1,0 +1,26 @@
+---
+# MongoDB repository and installation tasks
+- name: Add MongoDB repository
+  ansible.builtin.copy:
+    dest: /etc/yum.repos.d/mongodb-org.repo
+    content: |
+      [mongodb-org]
+      name=MongoDB Repository
+      baseurl=https://repo.mongodb.org/yum/amazon/2023/mongodb-org/{{ mongodb_version }}/x86_64/
+      gpgcheck=1
+      enabled=1
+      gpgkey=https://pgp.mongodb.com/server-{{ mongodb_version }}.asc
+    mode: '0644'
+
+- name: Check if MongoDB is already installed
+  ansible.builtin.command: rpm -q mongodb-org
+  register: mongodb_check
+  changed_when: false
+  failed_when: false
+
+- name: Install MongoDB
+  ansible.builtin.dnf:
+    name: mongodb-org
+    state: present
+  when: mongodb_check.rc != 0
+

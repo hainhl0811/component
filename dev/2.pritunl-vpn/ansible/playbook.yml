@@ -1,0 +1,8 @@
+---
+- name: Install Pritunl VPN Server on Amazon Linux 2023
+  hosts: pritunl_servers
+  become: yes
+  gather_facts: yes
+
+  roles:
+    - pritunl-vpn
