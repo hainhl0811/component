@@ -1,0 +1,16 @@
+{
+  "component": {
+    "com.vsf.DeviceSyncComponent": {
+      "author": "VSF",
+      "version": "NEXT_PATCH",
+      "build": {
+        "build_system": "zip"
+      },
+      "publish": {
+        "bucket": "anhpt-greengrass-components",
+        "region": "ap-southeast-1"
+      }
+    }
+  },
+  "gdk_version": "1.0.0"
+}

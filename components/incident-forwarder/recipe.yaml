@@ -1,0 +1,187 @@
+---
+RecipeFormatVersion: '2020-01-25'
+ComponentName: '{COMPONENT_NAME}'
+ComponentVersion: '{COMPONENT_VERSION}'
+ComponentDescription: >
+  Forwards incidents from local SQLite message queue to AWS IoT Core via MQTT.
+  Provides offline resilience with automatic retry logic.
+ComponentPublisher: '{COMPONENT_AUTHOR}'
+ComponentConfiguration:
+  DefaultConfiguration:
+    # SITE_ID: Auto-detected from Greengrass thing name (GreengrassCore-TMDM-HN -> TMDM)
+    # Set explicitly only if auto-detection fails
+    POLL_INTERVAL: "10"
+    BATCH_SIZE: "10"
+    MAX_RETRIES: "5"
+    RETRY_DELAY: "10"
+    MIN_OFFLINE_MINUTES: "5"
+    # DB_PATH is set in Run script using Greengrass work directory (same as device-sync)
+    # Default in config.py is /tmp/device_sync.db for local development
+    MQTT_TOPIC_PREFIX: "vsf/incidents"
+    LOG_LEVEL: "INFO"
+    STATS_INTERVAL: "10"
+    # Camera Incident Detector configuration
+    ENABLE_DETECTOR: "true"
+    DETECTOR_CHECK_INTERVAL: "60"
+    PYTHONUNBUFFERED: "1"
+      accessControl:
+        aws.greengrass.ipc.mqttproxy:
+          '{COMPONENT_NAME}:mqttproxy:1':
+            policyDescription: Allows access to publish to AWS IoT Core MQTT topics and subscribe to device-sync updates
+            operations:
+              - aws.greengrass#PublishToIoTCore
+              - aws.greengrass#SubscribeToTopic
+            resources:
+              - vsf/incidents/*
+              - vsf/incidents/#
+              - vsf/device-sync/*
+              - vsf/device-sync/#
+
+ComponentDependencies:
+  aws.greengrass.Nucleus:
+    VersionRequirement: ">=2.0.0"
+    DependencyType: SOFT
+
+Manifests:
+  - Platform:
+      os: linux
+    Lifecycle:
+      Install:
+        RequiresPrivilege: false
+        Script: |
+          ARTIFACTS_DIR="{artifacts:decompressedPath}"
+          
+          # Find requirements.txt
+          REQUIREMENTS_FILE=""
+          if [ -f "${ARTIFACTS_DIR}/requirements.txt" ]; then
+            REQUIREMENTS_FILE="${ARTIFACTS_DIR}/requirements.txt"
+          elif [ -f "${ARTIFACTS_DIR}/artifacts/requirements.txt" ]; then
+            REQUIREMENTS_FILE="${ARTIFACTS_DIR}/artifacts/requirements.txt"
+          else
+            REQUIREMENTS_FILE=$(find "${ARTIFACTS_DIR}" -name "requirements.txt" -type f | head -1)
+          fi
+          
+          if [ -z "${REQUIREMENTS_FILE}" ] || [ ! -f "${REQUIREMENTS_FILE}" ]; then
+            echo "ERROR: requirements.txt not found in ${ARTIFACTS_DIR}"
+            exit 1
+          fi
+          
+          # Determine virtual environment location
+          WORK_DIR="/greengrass/v2/work/com.vsf.incident-forwarder"
+          VENV_DIR=""
+          
+          if mkdir -p "${WORK_DIR}" 2>/dev/null && [ -w "${WORK_DIR}" ] 2>/dev/null; then
+            VENV_DIR="${WORK_DIR}/venv"
+          else
+            VENV_DIR="/tmp/greengrass-com.vsf.incident-forwarder-venv"
+            mkdir -p "$(dirname "${VENV_DIR}")" 2>/dev/null || true
+          fi
+          
+          if [ ! -d "${VENV_DIR}" ]; then
+            python3 -m venv "${VENV_DIR}" || {
+              echo "ERROR: Failed to create virtual environment"
+              exit 1
+            }
+          fi
+          
+          "${VENV_DIR}/bin/python3" -m pip install --upgrade pip setuptools wheel --quiet 2>&1 || true
+          
+          "${VENV_DIR}/bin/python3" -m pip install -r "${REQUIREMENTS_FILE}" || {
+            echo "ERROR: Failed to install dependencies"
+            exit 1
+          }
+
+      Run:
+        RequiresPrivilege: false
+        Script: |
+          ARTIFACTS_DIR="{artifacts:decompressedPath}"
+          
+          # Find virtual environment location
+          WORK_DIR_VENV="/greengrass/v2/work/com.vsf.incident-forwarder"
+          VENV_DIR=""
+          
+          if [ -d "${WORK_DIR_VENV}/venv" ]; then
+            VENV_DIR="${WORK_DIR_VENV}/venv"
+          elif [ -d "/tmp/greengrass-com.vsf.incident-forwarder-venv" ]; then
+            VENV_DIR="/tmp/greengrass-com.vsf.incident-forwarder-venv"
+          else
+            echo "ERROR: Virtual environment not found. Component may need to be reinstalled"
+            exit 1
+          fi
+          
+          if [ ! -f "${VENV_DIR}/bin/python3" ]; then
+            echo "ERROR: Python not found in virtual environment"
+            exit 1
+          fi
+          
+          # Find main script
+          if [ -f "${ARTIFACTS_DIR}/forwarder_service.py" ]; then
+            cd "${ARTIFACTS_DIR}"
+          else
+            MAIN_DIR=$(find "${ARTIFACTS_DIR}" -name "forwarder_service.py" -type f | head -1 | xargs dirname)
+            if [ -n "${MAIN_DIR}" ]; then
+              cd "${MAIN_DIR}"
+            else
+              echo "ERROR: forwarder_service.py not found"
+              exit 1
+            fi
+          fi
+          
+          # Export configuration from component config
+          # SITE_ID is auto-detected from thing name, not exported here
+          export POLL_INTERVAL="{configuration:/POLL_INTERVAL}"
+          export BATCH_SIZE="{configuration:/BATCH_SIZE}"
+          export MAX_RETRIES="{configuration:/MAX_RETRIES}"
+          export RETRY_DELAY="{configuration:/RETRY_DELAY}"
+          export MIN_OFFLINE_MINUTES="{configuration:/MIN_OFFLINE_MINUTES}"
+          
+          # DB_PATH: Use Greengrass work directory (same as device-sync component)
+          # DB_PATH is required and must be set here (no default in config.py)
+          WORK_DIR="/greengrass/v2/work/com.vsf.device-sync"
+          DB_PATH="${WORK_DIR}/device_sync.db"
+          export DB_PATH="${DB_PATH}"
+          
+          # Ensure the database directory exists
+          DB_DIR=$(dirname "${DB_PATH}")
+          if [ ! -d "${DB_DIR}" ]; then
+            echo "Creating database directory: ${DB_DIR}"
+            mkdir -p "${DB_DIR}"
+            chmod 755 "${DB_DIR}"
+          fi
+          
+          export MQTT_TOPIC_PREFIX="{configuration:/MQTT_TOPIC_PREFIX}"
+          export LOG_LEVEL="{configuration:/LOG_LEVEL}"
+          export STATS_INTERVAL="{configuration:/STATS_INTERVAL}"
+          export ENABLE_DETECTOR="{configuration:/ENABLE_DETECTOR}"
+          export DETECTOR_CHECK_INTERVAL="{configuration:/DETECTOR_CHECK_INTERVAL}"
+          export PYTHONUNBUFFERED="{configuration:/PYTHONUNBUFFERED}"
+          
+          # Try to get thing name from various Greengrass config sources
+          # Method 1: Try effectiveConfig.yaml
+          if [ -f "/greengrass/v2/config/effectiveConfig.yaml" ]; then
+            THING_NAME=$(grep -i "thingname" /greengrass/v2/config/effectiveConfig.yaml 2>/dev/null | head -1 | sed -n 's/.*thingName:[[:space:]]*["'\'']\?\([^"'\'']*\)["'\'']\?.*/\1/p' | tr -d ' ')
+            if [ -n "${THING_NAME}" ]; then
+              export AWS_IOT_THING_NAME="${THING_NAME}"
+              echo "Exported thing name from effectiveConfig.yaml: ${THING_NAME}"
+            fi
+          fi
+          
+          if [ -z "${AWS_IOT_THING_NAME}" ]; then
+            echo "WARNING: Could not extract thing name from any config source"
+          fi
+          
+          if [ ! -f "forwarder_service.py" ]; then
+            echo "ERROR: forwarder_service.py not found"
+            exit 1
+          fi
+          
+          exec "${VENV_DIR}/bin/python3" -u forwarder_service.py
+
+      Shutdown:
+        RequiresPrivilege: false
+        Script: |
+          echo "Shutting down IncidentMessageForwarder component"
+
+    Artifacts:
+      - URI: 's3://{BUCKET_NAME}/{COMPONENT_NAME}/{COMPONENT_VERSION}/artifacts.zip'
+        Unarchive: ZIP

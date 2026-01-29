@@ -1,0 +1,228 @@
+---
+RecipeFormatVersion: '2020-01-25'
+ComponentName: '{COMPONENT_NAME}'
+ComponentVersion: '{COMPONENT_VERSION}'
+ComponentDescription: >
+  Device synchronization component that fetches camera data from third-party API
+  and stores it in SQLite database with MQTT pub/sub support.
+ComponentPublisher: '{COMPONENT_AUTHOR}'
+ComponentConfiguration:
+  DefaultConfiguration:
+    API_HOST: "https://aismc-tmdm.vinhomes.vn"
+    CLIENT_ID: "deadbeef-dead-beef-dead-beefdeadbeef"
+    CLIENT_SECRET: "25eb33eb-4780-4158-955b-f8caa4be3212"
+    # DB_PATH is set in Run script using standard Greengrass work directory
+    # (Removed from config since {work:path} doesn't resolve reliably in env vars)
+    SYNC_INTERVAL: "300"
+    PAGING_LIMIT: "20"
+    PYTHONUNBUFFERED: "1"
+    # Note: SITE_ID is auto-detected from Greengrass thing name
+    # Thing name format: GreengrassCore-{site-id}-{location-code}
+    # Example: "GreengrassCore-TMDM-HN" -> site ID = "TMDM"
+    accessControl:
+      aws.greengrass.ipc.pubsub:
+        '{COMPONENT_NAME}:pubsub:1':
+          policyDescription: Allows access to publish and subscribe to local MQTT topics
+          operations:
+            - aws.greengrass#PublishToTopic
+            - aws.greengrass#SubscribeToTopic
+          resources:
+            # Use wildcard pattern to support site-specific topics
+            # Note: Wildcard * matches any single segment, so vsf/device-sync/*/status matches vsf/device-sync/TMDM/status
+            - vsf/device-sync/*/status
+            - vsf/device-sync/*/cameras/update
+            - vsf/device-sync/*/command
+      aws.greengrass.ipc.mqttproxy:
+        '{COMPONENT_NAME}:mqttproxy:1':
+          policyDescription: Allows access to publish and subscribe to AWS IoT Core MQTT topics
+          operations:
+            - aws.greengrass#PublishToIoTCore
+            - aws.greengrass#SubscribeToIoTCore
+          resources:
+            # Try multiple patterns to ensure matching works
+            # Pattern 1: Multi-level wildcard (#)
+            - vsf/device-sync/#
+            # Pattern 2: Single-level wildcard (*) - may work in some Greengrass versions
+            - vsf/device-sync/*/status
+            - vsf/device-sync/*/cameras/update
+            - vsf/device-sync/*/command
+            # Pattern 3: Explicit TMDM paths (for current deployment)
+            - vsf/device-sync/TMDM/status
+            - vsf/device-sync/TMDM/cameras/update
+            - vsf/device-sync/TMDM/command
+
+            - vsf/device-sync/VHGP/status
+            - vsf/device-sync/VHGP/cameras/update
+            - vsf/device-sync/VHGP/command
+
+
+ComponentDependencies:
+  aws.greengrass.Nucleus:
+    VersionRequirement: ">=2.0.0"
+    DependencyType: SOFT
+
+Manifests:
+  - Platform:
+      os: linux
+    Lifecycle:
+      Install:
+        RequiresPrivilege: false
+        Script: |
+          ARTIFACTS_DIR="{artifacts:decompressedPath}"
+          
+          ARTIFACTS_DIR="{artifacts:decompressedPath}"
+          
+          # Find requirements.txt
+          REQUIREMENTS_FILE=""
+          if [ -f "${ARTIFACTS_DIR}/requirements.txt" ]; then
+            REQUIREMENTS_FILE="${ARTIFACTS_DIR}/requirements.txt"
+          elif [ -f "${ARTIFACTS_DIR}/artifacts/requirements.txt" ]; then
+            REQUIREMENTS_FILE="${ARTIFACTS_DIR}/artifacts/requirements.txt"
+          else
+            REQUIREMENTS_FILE=$(find "${ARTIFACTS_DIR}" -name "requirements.txt" -type f | head -1)
+          fi
+          
+          if [ -z "${REQUIREMENTS_FILE}" ] || [ ! -f "${REQUIREMENTS_FILE}" ]; then
+            echo "ERROR: requirements.txt not found"
+            exit 1
+          fi
+          
+          # Determine virtual environment location
+          WORK_DIR="/greengrass/v2/work/com.vsf.device-sync"
+          VENV_DIR=""
+          
+          if mkdir -p "${WORK_DIR}" 2>/dev/null && [ -w "${WORK_DIR}" ] 2>/dev/null; then
+            VENV_DIR="${WORK_DIR}/venv"
+          else
+            VENV_DIR="/tmp/greengrass-com.vsf.device-sync-venv"
+            mkdir -p "$(dirname "${VENV_DIR}")" 2>/dev/null || true
+          fi
+          
+          # Create virtual environment if it doesn't exist
+          if [ ! -d "${VENV_DIR}" ]; then
+            python3 -m venv "${VENV_DIR}" || {
+              echo "ERROR: Failed to create virtual environment"
+              exit 1
+            }
+          fi
+          
+          if [ ! -f "${VENV_DIR}/bin/python3" ]; then
+            echo "ERROR: Python not found in virtual environment"
+            exit 1
+          fi
+          
+          # Install dependencies
+          "${VENV_DIR}/bin/python3" -m pip install --upgrade pip --quiet 2>&1 || true
+          "${VENV_DIR}/bin/python3" -m pip install -r "${REQUIREMENTS_FILE}" || {
+            echo "ERROR: Failed to install dependencies"
+            exit 1
+          }
+
+      Run:
+        RequiresPrivilege: false
+        Script: |
+          ARTIFACTS_DIR="{artifacts:decompressedPath}"
+          WORK_DIR="/greengrass/v2/work/com.vsf.device-sync"
+          DB_PATH="${WORK_DIR}/device_sync.db"
+          
+          # Find virtual environment location
+          VENV_DIR=""
+          if [ -d "${WORK_DIR}/venv" ]; then
+            VENV_DIR="${WORK_DIR}/venv"
+          elif [ -d "/tmp/greengrass-com.vsf.device-sync-venv" ]; then
+            VENV_DIR="/tmp/greengrass-com.vsf.device-sync-venv"
+          else
+            echo "ERROR: Virtual environment not found"
+            exit 1
+          fi
+          
+          if [ ! -f "${VENV_DIR}/bin/python3" ]; then
+            echo "ERROR: Python not found in virtual environment"
+            exit 1
+          fi
+          
+          # Find main.py
+          if [ -f "${ARTIFACTS_DIR}/main.py" ]; then
+            cd "${ARTIFACTS_DIR}"
+          elif [ -f "${ARTIFACTS_DIR}/artifacts/main.py" ]; then
+            cd "${ARTIFACTS_DIR}/artifacts"
+          else
+            MAIN_DIR=$(find "${ARTIFACTS_DIR}" -name "main.py" -type f | head -1 | xargs dirname)
+            if [ -n "${MAIN_DIR}" ]; then
+              cd "${MAIN_DIR}"
+            else
+              echo "ERROR: main.py not found"
+              exit 1
+            fi
+          fi
+          
+          if [ ! -f "main.py" ]; then
+            echo "ERROR: main.py not found in $(pwd)"
+            exit 1
+          fi
+          
+          # Note: API_HOST will be set based on site ID after thing name extraction
+          # (See below for site-based API_HOST mapping)
+          
+          export CLIENT_ID="{configuration:/CLIENT_ID}"
+          export CLIENT_SECRET="{configuration:/CLIENT_SECRET}"
+          export PAGING_LIMIT="{configuration:/PAGING_LIMIT}"
+          export SYNC_INTERVAL="{configuration:/SYNC_INTERVAL}"
+          export PYTHONUNBUFFERED="{configuration:/PYTHONUNBUFFERED}"
+          
+          # Extract thing name from Greengrass config
+          if [ -f "/greengrass/v2/config/effectiveConfig.yaml" ]; then
+            THING_NAME=$(grep -i "thingname" /greengrass/v2/config/effectiveConfig.yaml 2>/dev/null | head -1 | sed -n 's/.*thingName:[[:space:]]*["'\'']\?\([^"'\'']*\)["'\'']\?.*/\1/p' | tr -d ' ')
+            if [ -n "${THING_NAME}" ]; then
+              export AWS_IOT_THING_NAME="${THING_NAME}"
+            fi
+          fi
+          
+          # Extract site ID from thing name and set API_HOST based on site
+          # Thing name format: GreengrassCore-{site-id}-{location-code}
+          SITE_ID=""
+          if [ -n "${AWS_IOT_THING_NAME}" ]; then
+            SITE_ID=$(echo "${AWS_IOT_THING_NAME}" | cut -d'-' -f2)
+          fi
+          
+          # Map site ID to API host
+          if [ -n "${SITE_ID}" ]; then
+            case "${SITE_ID}" in
+              TMDM)
+                API_HOST="https://aismc-tmdm.vinhomes.vn"
+                ;;
+              VHGP)
+                API_HOST="https://aismc-vhgp.vinhomes.vn"
+                ;;
+              *)
+                API_HOST="{configuration:/API_HOST}"
+                ;;
+            esac
+            export API_HOST="${API_HOST}"
+          else
+            export API_HOST="{configuration:/API_HOST}"
+          fi
+          
+          export DB_PATH="${DB_PATH}"
+          
+          # Ensure database directory exists
+          DB_DIR=$(dirname "${DB_PATH}")
+          if [ ! -d "${DB_DIR}" ]; then
+            mkdir -p "${DB_DIR}" 2>/dev/null || true
+          fi
+          chmod 755 "${DB_DIR}" 2>/dev/null || true
+          
+          if [ -f "${DB_PATH}" ]; then
+            chmod 664 "${DB_PATH}" 2>/dev/null || true
+          fi
+          
+          exec "${VENV_DIR}/bin/python3" -u main.py
+
+      Shutdown:
+        RequiresPrivilege: false
+        Script: |
+          echo "Shutting down Device Sync Component"
+
+    Artifacts:
+      - URI: 's3://{BUCKET_NAME}/{COMPONENT_NAME}/{COMPONENT_VERSION}/artifacts.zip'
+        Unarchive: ZIP

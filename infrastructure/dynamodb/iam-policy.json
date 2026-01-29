@@ -1,0 +1,16 @@
+{
+  "_comment": "IAM Policy Template for IoT Core Rules. Replace REGION and ACCOUNT_ID with actual values. This policy is automatically created/updated by create-iot-rule.sh and create-device-sync-rules.sh scripts.",
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "dynamodb:PutItem"
+      ],
+      "Resource": [
+        "arn:aws:dynamodb:REGION:ACCOUNT_ID:table/vsf-incidents",
+        "arn:aws:dynamodb:REGION:ACCOUNT_ID:table/vsf-device-sync"
+      ]
+    }
+  ]
+}
